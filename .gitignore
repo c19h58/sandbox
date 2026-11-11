@@ -1,0 +1,12 @@
+# Godot 4 generated files
+.godot/
+*.translation
+
+# .NET build output
+bin/
+obj/
+*.user
+*.userprefs
+
+# macOS
+.DS_Store
