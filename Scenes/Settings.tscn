@@ -122,6 +122,20 @@ vertical_alignment = 1
 [node name="SeparatorBottom" type="HSeparator" parent="Center/Panel/Margin/Content"]
 layout_mode = 2
 
+[node name="ResolutionNote" type="Label" parent="Center/Panel/Margin/Content"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.482353, 0.529412, 0.6, 1)
+theme_override_font_sizes/font_size = 12
+text = "Choosing a resolution switches the window back to windowed mode."
+autowrap_mode = 3
+
+[node name="DisplayStatus" type="Label" parent="Center/Panel/Margin/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.952941, 0.65098, 0.25098, 1)
+theme_override_font_sizes/font_size = 12
+text = "Current: 1280 x 720 - Windowed"
+
 [node name="Note" type="Label" parent="Center/Panel/Margin/Content"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.482353, 0.529412, 0.6, 1)
