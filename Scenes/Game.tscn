@@ -27,7 +27,7 @@ script = ExtResource("1_game_hud")
 script = ExtResource("2_world")
 WorldName = "New World"
 Width = 256
-Height = 256
+Height = 160
 
 [node name="Backdrop" type="ColorRect" parent="."]
 layout_mode = 1
@@ -51,7 +51,7 @@ offset_right = -264.0
 offset_bottom = -56.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 2
+mouse_filter = 0
 script = ExtResource("3_world_canvas")
 
 [node name="Hint" type="Label" parent="WorkArea"]
@@ -70,7 +70,7 @@ grow_vertical = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.478431, 0.529412, 0.607843, 1)
 theme_override_font_sizes/font_size = 18
-text = "EMPTY WORLD\nSimulation will be added in a future prototype"
+text = "Select an element and draw with the Brush"
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -236,7 +236,7 @@ size_flags_vertical = 3
 layout_mode = 2
 theme_override_colors/font_color = Color(0.482353, 0.529412, 0.6, 1)
 theme_override_font_sizes/font_size = 12
-text = "No elements registered yet. Element modules arrive in Prototype 0.3."
+text = "Select an element, then draw on the canvas with the Brush tool."
 autowrap_mode = 3
 
 [node name="BottomBar" type="PanelContainer" parent="."]

@@ -4,7 +4,7 @@ namespace SandBox.Core.Managers;
 
 /// <summary>
 /// In-memory user settings shared between screens.
-/// Persistence is intentionally out of scope for Prototype 0.1.
+/// Persistence is intentionally out of scope for Prototype 0.2.
 /// </summary>
 public partial class GameSettings : Node
 {
