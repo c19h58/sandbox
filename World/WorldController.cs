@@ -14,6 +14,8 @@ public partial class WorldController : Node
     [Export] public int Width { get; set; } = 256;
     [Export] public int Height { get; set; } = 160;
 
+    [Export] public int ViewHeight { get; set; } = 160;
+
     public ModuleRegistry Modules { get; private set; } = null!;
     public WorldGrid Grid { get; private set; } = null!;
     public WorldSimulation Simulation { get; private set; } = null!;
@@ -47,7 +49,7 @@ public partial class WorldController : Node
 
     public void Paint(Vector2I cell, ElementType type, int radius)
     {
-        if (type != ElementType.Fire)
+        if (type != ElementType.Fire && type != ElementType.Water && type != ElementType.Oil)
         {
             Grid.FillCircle(cell.X, cell.Y, radius, type);
             return;
@@ -67,25 +69,21 @@ public partial class WorldController : Node
                     continue;
                 }
 
-                var existing = Grid.GetCell(x, y);
-                var leavesCoal = false;
-                var life = WorldSimulation.PlacedFireLifetime;
-
-                if (existing.Type != ElementType.Empty && Modules.TryGet(existing.Type, out var definition))
+                if (type == ElementType.Fire)
                 {
-                    if (definition.IsIndestructible)
-                    {
-                        continue;
-                    }
-
-                    if (definition.IsFlammable)
-                    {
-                        leavesCoal = definition.BurnResult == ElementType.Coal;
-                        life = WorldSimulation.BurningFuelLifetime;
-                    }
+                    Simulation.ApplyFire(x, y);
+                    continue;
                 }
 
-                Grid.SetCell(x, y, ElementType.Fire, life, leavesCoal);
+                var existing = Grid.GetCell(x, y);
+                if (type == ElementType.Water && existing.Type == ElementType.Fire)
+                {
+                    Grid.SetCell(x, y, existing.LeavesCoal ? ElementType.Wood : ElementType.Water);
+                }
+                else if (existing.Type == ElementType.Empty)
+                {
+                    Grid.SetCell(x, y, type);
+                }
             }
         }
     }

@@ -2,21 +2,23 @@ using SandBox.Modules.Elements;
 
 namespace SandBox.Simulation;
 
-/// <summary>
-/// One cell of the world grid. Life is used by fire; LeavesCoal marks
-/// wood that was ignited and should leave coal behind.
-/// </summary>
 public struct Cell
 {
     public ElementType Type;
     public float Life;
     public bool LeavesCoal;
+    public float CoalHeat;
+    public float ReactionProgress;
+
+    public bool IsHot => Type == ElementType.Coal && CoalHeat > 0;
 
     public Cell(ElementType type, float life = 0f, bool leavesCoal = false)
     {
         Type = type;
         Life = life;
         LeavesCoal = leavesCoal;
+        CoalHeat = 0f;
+        ReactionProgress = 0f;
     }
 
     public static Cell Empty => new(ElementType.Empty);

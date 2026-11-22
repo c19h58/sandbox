@@ -7,4 +7,7 @@ public enum ElementType
     Wood = 2,
     Fire = 3,
     Coal = 4,
+    Water = 5,
+    Oil = 6,
+    Ice = 7,
 }

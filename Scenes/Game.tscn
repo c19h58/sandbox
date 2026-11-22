@@ -27,7 +27,7 @@ script = ExtResource("1_game_hud")
 script = ExtResource("2_world")
 WorldName = "New World"
 Width = 256
-Height = 160
+Height = 480
 
 [node name="Backdrop" type="ColorRect" parent="."]
 layout_mode = 1
@@ -176,7 +176,7 @@ expand_icon = true
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-tooltip_text = "Move"
+tooltip_text = "Drag the field or scroll to move vertically"
 toggle_mode = true
 button_group = SubResource("ButtonGroup_tools")
 icon = ExtResource("11_icon_move")

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using SandBox.Modules.Elements;
 using SandBox.Simulation;
@@ -25,7 +26,16 @@ public partial class WorldCanvas : Control
     private Label? _hint;
     private int _lastRevision = -1;
     private bool _isPainting;
+    private bool _isPanning;
+    private float _panRemainder;
+    private const float SteamLifetime = 0.95f;
+    private readonly List<(Vector2 Origin, Vector2 Velocity, float Started)> _steam = new();
+    private float _steamTime;
+    private int _topRow;
     private Vector2I? _lastCell;
+
+    private int VisibleHeight => Mathf.Clamp(_world!.ViewHeight, 1, _world.Height);
+
 
     public override void _Ready()
     {
@@ -36,16 +46,41 @@ public partial class WorldCanvas : Control
 
     public void Bind(WorldController world)
     {
+        if (_world != null)
+        {
+            _world.Simulation.WaterEvaporated -= SpawnSteam;
+        }
+
         _world = world;
-        _image = Image.CreateEmpty(world.Width, world.Height, false, Image.Format.Rgba8);
+        _steam.Clear();
+        _steamTime = 0f;
+        world.Simulation.WaterEvaporated += SpawnSteam;
+        _image = Image.CreateEmpty(world.Width, VisibleHeight, false, Image.Format.Rgba8);
         _texture = ImageTexture.CreateFromImage(_image);
+        _topRow = 0;
+        world.Simulation.LiquidBottom = VisibleHeight - 1;
         _lastRevision = -1;
         UpdateTexture();
         QueueRedraw();
     }
 
+    public override void _ExitTree()
+    {
+        if (_world != null)
+        {
+            _world.Simulation.WaterEvaporated -= SpawnSteam;
+        }
+    }
+
     public override void _Process(double delta)
     {
+        _steamTime += (float)delta;
+        if (_steam.Count > 0)
+        {
+            _steam.RemoveAll(particle => _steamTime - particle.Started >= SteamLifetime);
+            QueueRedraw();
+        }
+
         if (_world == null || _world.Grid.Revision == _lastRevision)
         {
             return;
@@ -62,8 +97,26 @@ public partial class WorldCanvas : Control
             return;
         }
 
+        if (@event is InputEventMouseButton wheel && wheel.Pressed &&
+            (wheel.ButtonIndex == MouseButton.WheelUp || wheel.ButtonIndex == MouseButton.WheelDown))
+        {
+            ScrollRows(wheel.ButtonIndex == MouseButton.WheelDown ? 12 : -12);
+            _lastCell = null;
+            AcceptEvent();
+            return;
+        }
+
         if (@event is InputEventMouseButton button && button.ButtonIndex == MouseButton.Left)
         {
+            if (ActiveTool == CanvasTool.Move || _isPanning)
+            {
+                _isPainting = false;
+                _isPanning = button.Pressed;
+                _panRemainder = 0f;
+                AcceptEvent();
+                return;
+            }
+
             if (button.Pressed)
             {
                 _isPainting = true;
@@ -76,6 +129,16 @@ public partial class WorldCanvas : Control
                 _lastCell = null;
             }
 
+            AcceptEvent();
+            return;
+        }
+
+        if (@event is InputEventMouseMotion pan && _isPanning)
+        {
+            _panRemainder -= pan.Relative.Y / GetWorldScale();
+            var rows = (int)_panRemainder;
+            _panRemainder -= rows;
+            ScrollRows(rows);
             AcceptEvent();
             return;
         }
@@ -102,12 +165,12 @@ public partial class WorldCanvas : Control
         var x = Mathf.FloorToInt(worldPosition.X);
         var y = Mathf.FloorToInt(worldPosition.Y);
 
-        if (x < 0 || y < 0 || x >= _world.Width || y >= _world.Height)
+        if (x < 0 || y < 0 || x >= _world.Width || y >= VisibleHeight)
         {
             return false;
         }
 
-        cell = new Vector2I(x, y);
+        cell = new Vector2I(x, y + _topRow);
         return true;
     }
 
@@ -122,7 +185,7 @@ public partial class WorldCanvas : Control
 
         var scale = GetWorldScale();
         var offset = GetWorldOffset(scale);
-        var worldSize = new Vector2(_world.Width, _world.Height) * scale;
+        var worldSize = new Vector2(_world.Width, VisibleHeight) * scale;
         var worldRect = new Rect2(offset, worldSize);
 
         DrawRect(worldRect, BackgroundColor);
@@ -136,13 +199,39 @@ public partial class WorldCanvas : Control
             DrawLine(new Vector2(lineX, offset.Y), new Vector2(lineX, offset.Y + worldSize.Y), GridColor);
         }
 
-        for (var y = 0; y <= _world.Height; y += step)
+        for (var y = (step - _topRow % step) % step; y <= VisibleHeight; y += step)
         {
             var lineY = offset.Y + y * scale;
             DrawLine(new Vector2(offset.X, lineY), new Vector2(offset.X + worldSize.X, lineY), GridColor);
         }
 
+        foreach (var (origin, velocity, started) in _steam)
+        {
+            var age = _steamTime - started;
+            var position = origin + velocity * age - new Vector2(0, _topRow);
+            var pixelSize = Mathf.Max(2f, scale * 1.2f);
+            var particle = new Rect2(offset + position * scale, Vector2.One * pixelSize).Intersection(worldRect);
+            if (particle.HasArea())
+            {
+                var opacity = 1f - Mathf.SmoothStep(0.2f, SteamLifetime, age);
+                DrawRect(particle, new Color(1f, 1f, 1f, opacity));
+            }
+        }
+
         DrawRect(worldRect, BorderColor, false, 2f);
+    }
+
+    private void SpawnSteam(int x, int y)
+    {
+        if (y < _topRow || y >= _topRow + VisibleHeight)
+        {
+            return;
+        }
+
+        var drift = ((x * 31 + y * 17) % 7 - 3) * 0.55f;
+        _steam.Add((new Vector2(x + 0.15f, y), new Vector2(drift - 1f, -7f), _steamTime));
+        _steam.Add((new Vector2(x + 0.65f, y - 0.4f), new Vector2(drift + 1f, -10f), _steamTime));
+        QueueRedraw();
     }
 
     private void PaintAt(Vector2 localPosition)
@@ -204,11 +293,11 @@ public partial class WorldCanvas : Control
             return;
         }
 
-        for (var y = 0; y < _world.Height; y++)
+        for (var y = 0; y < VisibleHeight; y++)
         {
             for (var x = 0; x < _world.Width; x++)
             {
-                _image.SetPixel(x, y, GetCellColor(_world.Grid.GetCell(x, y), x, y));
+                _image.SetPixel(x, y, GetCellColor(_world.Grid.GetCell(x, y + _topRow), x, y + _topRow));
             }
         }
 
@@ -225,10 +314,17 @@ public partial class WorldCanvas : Control
 
         var baseColor = _world!.Modules.Get(cell.Type).Color;
 
-        if (cell.Type == ElementType.Fire)
+        if (cell.Type == ElementType.Fire || (cell.Type == ElementType.Oil && cell.Life > 0f))
         {
             var heat = Mathf.Clamp(cell.Life / WorldSimulation.BurningFuelLifetime, 0f, 1f);
             return Shade(new Color(1f, 0.3f + 0.6f * heat, 0.08f), x, y, 0.12f);
+        }
+
+        if (cell.Type == ElementType.Coal && cell.IsHot)
+        {
+            var heat = cell.CoalHeat / WorldSimulation.CoalHeatDuration;
+            var glow = baseColor.Lerp(new Color("#AD492A"), heat);
+            return Shade(glow, x, y, 0.22f);
         }
 
         return Shade(baseColor, x, y, 0.08f);
@@ -253,7 +349,7 @@ public partial class WorldCanvas : Control
             return 1f;
         }
 
-        return Mathf.Min(Size.X / _world.Width, Size.Y / _world.Height);
+        return Mathf.Min(Size.X / _world.Width, Size.Y / VisibleHeight);
     }
 
     private Vector2 GetWorldOffset(float scale)
@@ -263,7 +359,21 @@ public partial class WorldCanvas : Control
             return Vector2.Zero;
         }
 
-        var worldSize = new Vector2(_world.Width, _world.Height) * scale;
-        return (Size - worldSize) * 0.5f;
+        var worldSize = new Vector2(_world.Width, VisibleHeight) * scale;
+        return new Vector2((Size.X - worldSize.X) * 0.5f, Size.Y - worldSize.Y);
+    }
+
+    private void ScrollRows(int rows)
+    {
+        var nextTop = Mathf.Clamp(_topRow + rows, 0, _world!.Height - VisibleHeight);
+        if (nextTop == _topRow)
+        {
+            return;
+        }
+
+        _topRow = nextTop;
+        _world.Simulation.LiquidBottom = _topRow + VisibleHeight - 1;
+        UpdateTexture();
+        QueueRedraw();
     }
 }

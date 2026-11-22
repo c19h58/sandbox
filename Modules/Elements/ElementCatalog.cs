@@ -3,9 +3,6 @@ using SandBox.Modules;
 
 namespace SandBox.Modules.Elements;
 
-/// <summary>
-/// The first element set: wall, wood, fire and the coal placeholder.
-/// </summary>
 public static class ElementCatalog
 {
     public static ModuleRegistry CreateRegistry()
@@ -47,15 +44,47 @@ public static class ElementCatalog
 
         registry.Register(new ElementDefinition(
             ElementType.Coal,
-            "Coal (placeholder)",
-            "Inert placeholder left after wood burns.",
+            "Coal",
+            "Fire heats coal for 15 seconds. Water boils after two seconds of contact with hot coal.",
             new Color(0.25f, 0.25f, 0.28f),
             "res://Assets/Icons/element_coal.svg",
             isIndestructible: false,
             isFlammable: false,
             burnResult: ElementType.Empty,
-            brushRadius: 2,
-            isPlaceholder: true));
+            brushRadius: 2));
+
+        registry.Register(new ElementDefinition(
+            ElementType.Water,
+            "Water",
+            "Flows down and puts out burning wood and fire.",
+            new Color("#0492AF"),
+            "res://Assets/Icons/element_water.svg",
+            isIndestructible: false,
+            isFlammable: false,
+            burnResult: ElementType.Empty,
+            brushRadius: 3));
+
+        registry.Register(new ElementDefinition(
+            ElementType.Oil,
+            "Oil",
+            "Floats on water and ignites on contact with fire.",
+            new Color("#808000"),
+            "res://Assets/Icons/element_oil.svg",
+            isIndestructible: false,
+            isFlammable: true,
+            burnResult: ElementType.Empty,
+            brushRadius: 3));
+
+        registry.Register(new ElementDefinition(
+            ElementType.Ice,
+            "Ice",
+            "Melts into water in 20 seconds, or in 4 seconds next to fire or hot coal.",
+            new Color("#2C8CCC"),
+            "res://Assets/Icons/element_ice.svg",
+            isIndestructible: false,
+            isFlammable: false,
+            burnResult: ElementType.Empty,
+            brushRadius: 3));
 
         return registry;
     }

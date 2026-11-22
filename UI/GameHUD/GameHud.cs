@@ -109,7 +109,7 @@ public partial class GameHud : Control
         BindTool("%CursorButton", "Cursor", CanvasTool.None);
         BindTool("%BrushButton", "Brush", CanvasTool.Brush);
         BindTool("%EraserButton", "Eraser", CanvasTool.Eraser);
-        BindTool("%MoveButton", "Move", CanvasTool.None);
+        BindTool("%MoveButton", "Move", CanvasTool.Move);
     }
 
     private void BindTool(string nodePath, string displayName, CanvasTool tool)

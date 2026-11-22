@@ -27,14 +27,23 @@ public sealed class WorldGrid
     public Cell GetCell(int x, int y) => IsInside(x, y) ? _cells[y * Width + x] : Cell.Empty;
 
     public void SetCell(int x, int y, ElementType type, float life = 0f, bool leavesCoal = false)
+        => SetCell(x, y, new Cell(type, life, leavesCoal));
+
+    public void SetCell(int x, int y, Cell cell)
     {
         if (!IsInside(x, y))
         {
             return;
         }
 
-        _cells[y * Width + x] = new Cell(type, life, leavesCoal);
+        _cells[y * Width + x] = cell;
         Revision++;
+    }
+
+    // Timer progress does not alter the visible cell.
+    public void SetReactionProgress(int x, int y, float progress)
+    {
+        _cells[y * Width + x].ReactionProgress = progress;
     }
 
     public void FillCircle(int centerX, int centerY, int radius, ElementType type, float life = 0f)
