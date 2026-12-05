@@ -10,3 +10,10 @@ obj/
 
 # macOS
 .DS_Store
+
+# Локальные сборки Windows
+/SandBox-Windows-x64/
+/SandBox-Windows-x64.zip
+/sandbox.exe
+/sandbox.console.exe
+/sandbox.pck
