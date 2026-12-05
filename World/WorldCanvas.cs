@@ -58,7 +58,7 @@ public partial class WorldCanvas : Control
         _image = Image.CreateEmpty(world.Width, VisibleHeight, false, Image.Format.Rgba8);
         _texture = ImageTexture.CreateFromImage(_image);
         _topRow = 0;
-        world.Simulation.LiquidBottom = VisibleHeight - 1;
+        world.Simulation.FallBottom = VisibleHeight - 1;
         _lastRevision = -1;
         UpdateTexture();
         QueueRedraw();
@@ -372,7 +372,7 @@ public partial class WorldCanvas : Control
         }
 
         _topRow = nextTop;
-        _world.Simulation.LiquidBottom = _topRow + VisibleHeight - 1;
+        _world.Simulation.FallBottom = _topRow + VisibleHeight - 1;
         UpdateTexture();
         QueueRedraw();
     }

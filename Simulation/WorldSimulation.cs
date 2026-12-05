@@ -36,14 +36,14 @@ public sealed class WorldSimulation
     private readonly Random _random = new();
     private readonly Cell[] _snapshot;
     private readonly bool[] _moved;
-    private int _liquidBottom;
+    private int _fallBottom;
 
     public event Action<int, int>? WaterEvaporated;
 
-    public int LiquidBottom
+    public int FallBottom
     {
-        get => _liquidBottom;
-        set => _liquidBottom = Math.Clamp(value, 0, _grid.Height - 1);
+        get => _fallBottom;
+        set => _fallBottom = Math.Clamp(value, 0, _grid.Height - 1);
     }
 
     public WorldSimulation(WorldGrid grid, ModuleRegistry modules)
@@ -52,7 +52,7 @@ public sealed class WorldSimulation
         _modules = modules;
         _snapshot = new Cell[grid.Width * grid.Height];
         _moved = new bool[_snapshot.Length];
-        LiquidBottom = grid.Height - 1;
+        FallBottom = grid.Height - 1;
     }
 
     public void Step(float delta)
@@ -106,12 +106,13 @@ public sealed class WorldSimulation
             }
         }
 
-        MoveLiquids();
+        MoveMaterials();
     }
 
     private void UpdateFire(int x, int y, Cell cell, float delta, double woodSpreadChance)
     {
-        if (cell.Type == ElementType.Fire && HasAdjacentWater(x, y))
+        if (cell.Type == ElementType.Fire &&
+            (cell.LeavesCoal ? IsWoodProtectedByWater(x, y) : HasAdjacentWater(x, y)))
         {
             _grid.SetCell(x, y, cell.LeavesCoal ? ElementType.Wood : ElementType.Empty);
             return;
@@ -121,7 +122,7 @@ public sealed class WorldSimulation
         if (cell.Life <= TimerTolerance)
         {
             _grid.SetCell(x, y, cell.LeavesCoal
-                ? new Cell(ElementType.Coal) { CoalHeat = CoalHeatDuration }
+                ? new Cell(ElementType.Coal) { CoalHeat = CoalHeatDuration, Falls = true }
                 : Cell.Empty);
             return;
         }
@@ -134,8 +135,7 @@ public sealed class WorldSimulation
             var ny = y + dy;
             var neighbour = _grid.GetCell(nx, ny);
             if (neighbour.Type == ElementType.Coal || neighbour.Type == ElementType.Oil
-                || (neighbour.Type == ElementType.Wood && !HasAdjacentWater(nx, ny)
-                    && _random.NextDouble() <= woodSpreadChance))
+                || (neighbour.Type == ElementType.Wood && _random.NextDouble() <= woodSpreadChance))
             {
                 ApplyFire(nx, ny);
             }
@@ -145,6 +145,11 @@ public sealed class WorldSimulation
     public void ApplyFire(int x, int y)
     {
         var cell = _grid.GetCell(x, y);
+        if (cell.Type == ElementType.Wood && IsWoodProtectedByWater(x, y))
+        {
+            return;
+        }
+
         switch (cell.Type)
         {
             case ElementType.Coal:
@@ -236,11 +241,49 @@ public sealed class WorldSimulation
         }
     }
 
+    private bool IsWoodProtectedByWater(int x, int y)
+    {
+        if (HasAdjacentWater(x, y))
+        {
+            return true;
+        }
+
+        // Water on both sides of a higher cross-section can cover wood below it.
+        do
+        {
+            if (HasWaterAtWoodEdge(x, y, -1) && HasWaterAtWoodEdge(x, y, 1))
+            {
+                return true;
+            }
+
+            y--;
+        }
+        while (IsWood(_grid.GetCell(x, y)));
+
+        return _grid.GetCell(x, y).Type == ElementType.Water;
+    }
+
+    private bool HasWaterAtWoodEdge(int x, int y, int direction)
+    {
+        Cell cell;
+        do
+        {
+            x += direction;
+            cell = _grid.GetCell(x, y);
+        }
+        while (IsWood(cell));
+
+        return cell.Type == ElementType.Water;
+    }
+
+    private static bool IsWood(Cell cell) =>
+        cell.Type == ElementType.Wood || (cell.Type == ElementType.Fire && cell.LeavesCoal);
+
     private bool HasAdjacentWater(int x, int y)
     {
         foreach (var (dx, dy) in Neighbours)
         {
-            if (SnapshotAt(x + dx, y + dy).Type == ElementType.Water)
+            if (_grid.GetCell(x + dx, y + dy).Type == ElementType.Water)
             {
                 return true;
             }
@@ -249,28 +292,39 @@ public sealed class WorldSimulation
         return false;
     }
 
-    private void MoveLiquids()
+    private void MoveMaterials()
     {
         Array.Clear(_moved);
-        for (var y = LiquidBottom; y >= 0; y--)
+        var bottom = FallBottom;
+        for (var y = bottom; y >= 0; y--)
         {
             var direction = _random.Next(2) == 0 ? 1 : -1;
             var start = direction == 1 ? 0 : _grid.Width - 1;
             for (var x = start; x >= 0 && x < _grid.Width; x += direction)
             {
                 var cell = _grid.GetCell(x, y);
+                if (cell.Type == ElementType.Coal && cell.Falls)
+                {
+                    if (y < bottom)
+                    {
+                        var below = _grid.GetCell(x, y + 1);
+                        if (below.Type == ElementType.Empty || Density(below) > 0)
+                        {
+                            _grid.SetCell(x, y + 1, cell);
+                            _grid.SetCell(x, y, below);
+                        }
+                    }
+
+                    continue;
+                }
+
                 if (Density(cell) == 0 || _moved[y * _grid.Width + x])
                 {
                     continue;
                 }
 
-                if (cell.Type == ElementType.Water && IsNextToHotCoal(x, y))
-                {
-                    continue;
-                }
-
                 var side = _random.Next(2) == 0 ? 1 : -1;
-                if (y < LiquidBottom &&
+                if (y < bottom &&
                     (TryMoveLiquid(x, y, x, y + 1, cell)
                     || TryMoveLiquid(x, y, x + side, y + 1, cell)
                     || TryMoveLiquid(x, y, x - side, y + 1, cell)))
@@ -293,10 +347,15 @@ public sealed class WorldSimulation
             return false;
         }
 
+        if (nx != x && ny != y && IsSolid(_grid.GetCell(nx, y)) && IsSolid(_grid.GetCell(x, ny)))
+        {
+            return false;
+        }
+
         var target = _grid.GetCell(nx, ny);
         var targetDensity = Density(target);
         if (target.Type != ElementType.Empty &&
-            (_moved[ny * _grid.Width + nx] || ny == y || targetDensity == 0 || Density(cell) <= targetDensity || IsNextToHotCoal(nx, ny)))
+            (_moved[ny * _grid.Width + nx] || ny == y || targetDensity == 0 || Density(cell) <= targetDensity))
         {
             return false;
         }
@@ -308,18 +367,8 @@ public sealed class WorldSimulation
         return true;
     }
 
-    private bool IsNextToHotCoal(int x, int y)
-    {
-        foreach (var (dx, dy) in WaterContacts)
-        {
-            if (_grid.GetCell(x + dx, y + dy).IsHot)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    private static bool IsSolid(Cell cell) =>
+        cell.Type is ElementType.Wall or ElementType.Ice or ElementType.Coal || IsWood(cell);
 
     private Cell SnapshotAt(int x, int y)
         => _grid.IsInside(x, y) ? _snapshot[y * _grid.Width + x] : Cell.Empty;
